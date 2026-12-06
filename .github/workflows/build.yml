@@ -1,0 +1,55 @@
+name: Build APK and Release
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Auto unzip
+        run: |
+          ZIP=$(ls *.zip 2>/dev/null | head -n 1)
+          if [ -n "$ZIP" ] && [ ! -f settings.gradle.kts ]; then
+            mkdir -p _unz
+            unzip -oq "$ZIP" -d _unz
+            if [ "$(ls -A _unz | wc -l)" = "1" ] && [ -d "_unz/$(ls _unz)" ]; then
+              cp -a "_unz/$(ls _unz)/." .
+            else
+              cp -a _unz/. .
+            fi
+            rm -rf _unz
+          fi
+          ls -la
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk CrorepatiQuiz.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Crorepati Quiz v${{ github.run_number }}
+          files: CrorepatiQuiz.apk
